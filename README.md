@@ -36,7 +36,8 @@ zimreader --info FILE                       # archive metadata
 ```
 
 Flags: `--style auto|plain|dark|light|dracula|tokyo-night|pink|ascii|notty`, `--width N` (max text width, default 100,
-0 = full terminal), `--images auto|kitty|sixel|blocks|none`, `--no-refs`, `--no-images` (no pictures or captions), `--no-mouse` (gives terminal text selection back; most terminals
+0 = full terminal), `--links color|underline` (default `color`: links keep the style's link color, no underline),
+`--images auto|kitty|sixel|blocks|none`, `--no-refs`, `--no-images` (no pictures or captions), `--no-mouse` (gives terminal text selection back; most terminals
 also let you select with Shift+drag while mouse mode is on).
 
 ### Keys
@@ -57,6 +58,7 @@ also let you select with Shift+drag while mouse mode is on).
 | `i` / `I` | toggle pictures / pictures and captions |
 | `R` | toggle references |
 | `S` / `w` | cycle color style / toggle width limit |
+| `U` | toggle link underline |
 | `?` | help |
 | `q` | quit |
 
@@ -121,7 +123,7 @@ Glamour renders Markdown to ANSI text and gives no positions back, so before ren
 `U+206A <index> U+206A text U+206B`. The index is written in base 4 using the zero-width format characters
 U+206D–U+206F and U+FFF9. These characters have zero width for both go-runewidth and x/ansi, so word wrapping and
 table layout are unaffected, and they never occur in real articles. After rendering, the page is scanned once to find
-each link's line and column. Display swaps the markers for underline or reverse video. Headings and footnotes get the
+each link's line and column. Display swaps the markers for the link style (underline or just color) or reverse video. Headings and footnotes get the
 same treatment (U+206C) so the table of contents and footnote jumps know where to go.
 
 ## Limitations

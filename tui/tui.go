@@ -22,6 +22,7 @@ type Config struct {
 	File     string
 	Start    *zim.Entry // nil = main page
 	Style    string
+	Links    string // one of render.LinkStyles
 	MaxWidth int
 	Options  render.Options
 	Mouse    bool
@@ -732,6 +733,16 @@ func (m *model) keyRead(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.cfg.Style = render.StyleNames[(cur+1)%len(render.StyleNames)]
 		m.setStatus("Style: " + m.cfg.Style)
 		return m, m.rerender()
+	case "U":
+		cur := 0
+		for i, s := range render.LinkStyles {
+			if s == m.cfg.Links {
+				cur = i
+			}
+		}
+		m.cfg.Links = render.LinkStyles[(cur+1)%len(render.LinkStyles)]
+		m.setStatus("Links: " + m.cfg.Links)
+		return m, nil
 	case "w":
 		if m.cfg.MaxWidth > 0 {
 			m.cfg.MaxWidth = 0
@@ -1046,8 +1057,7 @@ func (m *model) bodyView() string {
 		lines = append(lines, "", "  "+msg)
 	} else {
 		pad := strings.Repeat(" ", m.leftPad())
-		underline := m.cfg.Style != "notty"
-		for _, l := range m.page.Display(m.offset, m.offset+h, m.selected, underline) {
+		for _, l := range m.page.Display(m.offset, m.offset+h, m.selected, m.cfg.Links, m.cfg.Style) {
 			if m.findQuery != "" {
 				l = render.Highlight(l, m.findQuery)
 			}
@@ -1210,6 +1220,7 @@ func (m *model) helpView() string {
 		{"i", "toggle pictures"},
 		{"I", "toggle image captions (and pictures)"},
 		{"S", "cycle color style"},
+		{"U", "toggle link underline"},
 		{"w", "toggle width limit"},
 		{"esc", "clear selection / search highlight"},
 		{"q ctrl+c", "quit"},

@@ -192,9 +192,19 @@ func (p *Page) index() {
 	}
 }
 
+// LinkStyles lists how links can be marked in the text: "color" leaves
+// only the color style's own link color, "underline" also underlines them.
+var LinkStyles = []string{"color", "underline"}
+
+// linkSGR returns the escape sequences that start and end a link.
+func linkSGR(links, style string) (on, off string) {
+	if links == "underline" && style != "notty" {
+		return "\x1b[4m", "\x1b[24m"
+	}
+	return "", ""
+}
+
 const (
-	sgrLink     = "\x1b[4m"
-	sgrLinkOff  = "\x1b[24m"
 	sgrSel      = "\x1b[7m"
 	sgrSelOff   = "\x1b[27m"
 	sgrMatch    = "\x1b[30;43m"
@@ -202,32 +212,28 @@ const (
 )
 
 // Display returns lines [from,to) ready for the terminal, with markers
-// replaced by link styling and the selected link highlighted.
-func (p *Page) Display(from, to, selected int, underline bool) []string {
+// replaced by link styling and the selected link highlighted. links is one
+// of LinkStyles; style is the color style the page was rendered with.
+func (p *Page) Display(from, to, selected int, links, style string) []string {
 	if from < 0 {
 		from = 0
 	}
 	if to > len(p.Lines) {
 		to = len(p.Lines)
 	}
+	linkOn, linkOff := linkSGR(links, style)
 	cur := -1
 	on := func() string {
 		if cur == selected && cur >= 0 {
 			return sgrSel
 		}
-		if underline {
-			return sgrLink
-		}
-		return ""
+		return linkOn
 	}
 	off := func() string {
 		if cur == selected && cur >= 0 {
 			return sgrSelOff
 		}
-		if underline {
-			return sgrLinkOff
-		}
-		return ""
+		return linkOff
 	}
 	out := make([]string, 0, max(to-from, 0))
 	for ln := from; ln < to; ln++ {

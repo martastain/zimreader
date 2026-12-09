@@ -149,7 +149,7 @@ func TestRenderPageIndexesLinks(t *testing.T) {
 		t.Errorf("anchor lines A=%d B=%d", p.AnchorByID("A"), p.AnchorByID("B"))
 	}
 	// display output must not leak marker characters
-	for _, l := range p.Display(0, len(p.Lines), 1, true) {
+	for _, l := range p.Display(0, len(p.Lines), 1, "underline", "dark") {
 		if strings.ContainsFunc(xansi.Strip(l), isMarker) {
 			t.Fatalf("marker leaked: %q", l)
 		}
@@ -193,7 +193,7 @@ func TestImages(t *testing.T) {
 	if len(q.Images) != 0 || len(q.Lines) >= len(p.Lines) {
 		t.Errorf("nil layout: %d images, %d vs %d lines", len(q.Images), len(q.Lines), len(p.Lines))
 	}
-	for _, l := range q.Display(0, len(q.Lines), -1, true) {
+	for _, l := range q.Display(0, len(q.Lines), -1, "color", "dark") {
 		if strings.ContainsFunc(xansi.Strip(l), isMarker) {
 			t.Fatalf("marker leaked: %q", l)
 		}

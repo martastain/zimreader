@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -51,11 +52,15 @@ func main() {
 		random   = flag.Bool("random", false, "open a random article")
 		info     = flag.Bool("info", false, "print archive metadata and exit")
 		noMouse  = flag.Bool("no-mouse", false, "disable mouse support (keeps terminal text selection)")
+		links    = flag.String("links", "color", "how to mark links: "+strings.Join(render.LinkStyles, ", "))
 		images   = flag.String("images", "auto", "how to draw pictures: auto, kitty, sixel, blocks, none")
 		showVer  = flag.Bool("version", false, "print version")
 	)
 	flag.Usage = usage
 	flag.Parse()
+	if !slices.Contains(render.LinkStyles, *links) {
+		fatal(fmt.Errorf("unknown --links %q (want %s)", *links, strings.Join(render.LinkStyles, ", ")))
+	}
 	if *showVer {
 		fmt.Println("zimreader", version)
 		return
@@ -181,7 +186,7 @@ func main() {
 		if err != nil {
 			fatal(err)
 		}
-		for _, l := range page.Display(0, len(page.Lines), -1, !plain && st != "notty" && st != "ascii") {
+		for _, l := range page.Display(0, len(page.Lines), -1, *links, st) {
 			if plain {
 				l = strings.TrimRight(xansi.Strip(l), " ")
 			}
@@ -208,6 +213,7 @@ func main() {
 		File:     file,
 		Start:    start,
 		Style:    st,
+		Links:    *links,
 		MaxWidth: *width,
 		Options:  opts,
 		Mouse:    !*noMouse,
