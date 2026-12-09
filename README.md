@@ -73,7 +73,8 @@ also let you select with Shift+drag while mouse mode is on).
 | `blocks` | everything else | Two pixels per cell drawn with `▀` in 24-bit color (or 256 colors without `COLORTERM=truecolor`). Low resolution, but it works anywhere. |
 
 Inside tmux, kitty sequences are wrapped in tmux passthrough (needs `set -g allow-passthrough on`). Sixel needs a
-tmux built with sixel support (3.4+). The cell size in pixels comes from `TIOCGWINSZ` or a `CSI 16 t` query, which
+tmux built with sixel support (3.4+) and an outer terminal that tmux knows has sixel (`client_termfeatures`; add it
+with `set -as terminal-features ',xterm*:sixel'` if needed). Otherwise `--images auto` uses half blocks. The cell size in pixels comes from `TIOCGWINSZ` or a `CSI 16 t` query, which
 sixel needs to line pictures up with the text.
 
 Pictures are about one column per 8 CSS pixels wide (Wikipedia thumbnails are 200–300 px), keep their aspect ratio, and

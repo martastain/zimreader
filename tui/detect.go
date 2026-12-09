@@ -1,9 +1,13 @@
 package tui
 
 import (
+	"context"
 	"fmt"
 	"os"
+	"os/exec"
+	"slices"
 	"strings"
+	"time"
 )
 
 // ImageMode is how pictures are drawn in the terminal.
@@ -81,10 +85,27 @@ func DetectGraphics(want string) (Graphics, error) {
 	default:
 		g.Mode = ImagesBlocks
 	}
+	if g.Mode == ImagesSixel && g.Tmux && !tmuxClientHas("sixel") {
+		// tmux answers the query itself and claims sixel, then shows a
+		// "SIXEL IMAGE" box of + signs when the outer terminal has none.
+		g.Mode = ImagesBlocks
+	}
 	if g.Mode == ImagesBlocks && (prog == "iTerm.app" || prog == "WezTerm" || prog == "vscode") {
 		g.TrueColor = true
 	}
 	return g, nil
+}
+
+// tmuxClientHas reports whether tmux lists feature among the attached
+// terminal's features (client_termfeatures).
+func tmuxClientHas(feature string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "tmux", "display-message", "-p", "#{client_termfeatures}").Output()
+	if err != nil {
+		return false
+	}
+	return slices.Contains(strings.Split(strings.TrimSpace(string(out)), ","), feature)
 }
 
 type termReply struct {
