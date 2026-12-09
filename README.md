@@ -1,0 +1,91 @@
+# zimreader
+
+A terminal reader for offline Wikipedia (and other [Kiwix](https://kiwix.org) ZIM archives).
+It renders articles as styled Markdown with [glamour](https://github.com/charmbracelet/glamour),
+the engine behind glow.
+
+- **Pure Go, zero C dependencies**: one static binary for Linux, macOS, Windows and FreeBSD
+  on amd64/arm64 (plus 32-bit ARM, e.g. a Raspberry Pi).
+- **Built-in ZIM parser**: zstd and xz clusters, extended clusters, old (`A/`) and new (`C/`) namespace layouts.
+  Opens a 127 GB English Wikipedia instantly with low memory use. Only the clusters it needs get decompressed (LRU cache).
+- **Wikipedia-aware rendering**: infoboxes become key/value tables, references become superscripts (¹²) and can be followed,
+  math is converted from TeX to Unicode (`x = (-b±√(b²-4ac))/2a`), and figure captions are kept.
+  Navboxes, edit links and maintenance banners are dropped. Very wide tables are shown one line per row.
+- **Navigation**: select links with Tab or the mouse, back/forward history, title search as you type,
+  table of contents, find in page, random article.
+
+## Usage
+
+```sh
+zimreader                                  # finds *.zim in $ZIM_PATH, ., ./zim, ../zim, ~/zim
+zimreader wikipedia_en_all_maxi.zim         # opens the main page
+zimreader wikipedia_en_all_maxi.zim Prague  # opens an article (title, path or prefix)
+zimreader --random ../zim/wikipedia_cs_all_maxi_2026-09.zim
+
+# non-interactive
+zimreader --dump  FILE "Linux" | less -R    # rendered article to stdout (plain text when piped)
+zimreader --dump --markdown FILE "Linux"    # the converted Markdown
+zimreader --search "linux ker" FILE         # title prefix search
+zimreader --info FILE                       # archive metadata
+```
+
+Flags: `--style auto|plain|dark|light|dracula|tokyo-night|pink|ascii|notty`, `--width N` (max text width, default 100,
+0 = full terminal), `--no-refs`, `--no-images`, `--no-mouse` (gives terminal text selection back; most terminals
+also let you select with Shift+drag while mouse mode is on).
+
+### Keys
+
+| Key | Action |
+| --- | --- |
+| `j`/`k`, `↑`/`↓`, wheel | scroll |
+| `space`/`b`, `PgDn`/`PgUp`, `d`/`u` | page / half page |
+| `g`/`G` | top / bottom |
+| `[` / `]` | previous / next section |
+| `t` | table of contents |
+| `Tab` / `Shift+Tab` | select next / previous link (starts from what's on screen) |
+| `Enter`, click | open link (footnote links jump within the page) |
+| `←` `h` `Backspace` / `→` `l` | back / forward |
+| `/` or `s` | search titles (live, prefix match; tries several capitalisations) |
+| `f`, then `n` / `N` | find in page, next / previous match |
+| `r` / `m` | random article / main page |
+| `R` / `I` | toggle references / image captions |
+| `S` / `w` | cycle color style / toggle width limit |
+| `?` | help |
+| `q` | quit |
+
+## Building
+
+Requires Go ≥ 1.25 (only to build; the binaries have no runtime dependencies).
+
+```sh
+make build      # ./zimreader for this machine
+make test       # vet + tests (ZIM integration tests use ../zim/*.zim or $ZIM_TEST_FILE)
+make dist       # cross-compiles all platforms into dist/
+```
+
+Or by hand: `CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags '-s -w' .`
+
+## Layout
+
+```
+zim/        ZIM format reader: header, dirents, clusters (zstd/xz), path lookup, title index search
+render/     HTML → Markdown converter (Wikipedia-specific), TeX → Unicode, glamour rendering and
+            link/anchor indexing
+tui/        bubbletea UI: reader, search, contents, find, file picker
+internal/stress/  renders N random articles and checks timing and link integrity
+```
+
+### How link selection works
+
+Glamour renders Markdown to ANSI text and gives no positions back, so before rendering the converter wraps every link as
+`U+206A <index> U+206A text U+206B`. The index is written in base 4 using the zero-width format characters
+U+206D–U+206F and U+FFF9. These characters have zero width for both go-runewidth and x/ansi, so word wrapping and
+table layout are unaffected, and they never occur in real articles. After rendering, the page is scanned once to find
+each link's line and column. Display swaps the markers for underline or reverse video. Headings and footnotes get the
+same treatment (U+206C) so the table of contents and footnote jumps know where to go.
+
+## Limitations
+
+- Search matches title prefixes only. The ZIM full-text index is a Xapian database, which has no pure-Go reader.
+- Images aren't displayed; only their captions are shown.
+- External links are shown but can't be opened, since everything is offline.
