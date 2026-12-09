@@ -64,6 +64,9 @@ func StyleConfig(name string) ansi.StyleConfig {
 	// Article text should not be indented like a document "margin" too much.
 	m := uint(1)
 	cfg.Document.Margin = &m
+	// Underlining links is up to Page.Display (--links), not the style.
+	cfg.Link.Underline = nil
+	cfg.LinkText.Underline = nil
 	return cfg
 }
 
