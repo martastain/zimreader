@@ -64,7 +64,7 @@ in the user cache directory (`~/.cache/zimreader/<zim-uuid>.words` on Linux). Pr
 
 | Archive | Build time | Index size | Peak memory |
 | --- | --- | --- | --- |
-| Czech Wikipedia (10 GB) | 1 s | 11 MB | small |
+| Czech Wikipedia (10 GB) | 1 s | 11 MB | ~85 MB |
 | English Wikipedia (127 GB) | 14 s | 188 MB | ~700 MB |
 
 Words are lower-cased and stripped of diacritics. For each word, the articles are ordered by how many redirects point to
