@@ -11,7 +11,9 @@ the engine behind glow.
 - **Wikipedia-aware rendering**: infoboxes become key/value tables, references become superscripts (¹²) and can be followed,
   math is converted from TeX to Unicode (`x = (-b±√(b²-4ac))/2a`), and figure captions are kept.
   Navboxes, edit links and maintenance banners are dropped. Very wide tables are shown one line per row.
-- **Navigation**: select links with Tab or the mouse, back/forward history, title search as you type,
+- **Search by any word of the title**: `torvalds` finds *Linus Torvalds*, `capek` finds *Karel Čapek*
+  (case- and diacritics-insensitive, word prefixes, all words must match). Popular articles rank first.
+- **Navigation**: select links with Tab or the mouse, back/forward history, search as you type,
   table of contents, find in page, random article.
 
 ## Usage
@@ -25,7 +27,8 @@ zimreader --random ../zim/wikipedia_cs_all_maxi_2026-09.zim
 # non-interactive
 zimreader --dump  FILE "Linux" | less -R    # rendered article to stdout (plain text when piped)
 zimreader --dump --markdown FILE "Linux"    # the converted Markdown
-zimreader --search "linux ker" FILE         # title prefix search
+zimreader --search "linux ker" FILE         # title search
+zimreader --index FILE                      # build the word index ahead of time
 zimreader --info FILE                       # archive metadata
 ```
 
@@ -45,13 +48,28 @@ also let you select with Shift+drag while mouse mode is on).
 | `Tab` / `Shift+Tab` | select next / previous link (starts from what's on screen) |
 | `Enter`, click | open link (footnote links jump within the page) |
 | `←` `h` `Backspace` / `→` `l` | back / forward |
-| `/` or `s` | search titles (live, prefix match; tries several capitalisations) |
+| `/` or `s` | search titles as you type (by any words once the word index exists) |
 | `f`, then `n` / `N` | find in page, next / previous match |
 | `r` / `m` | random article / main page |
 | `R` / `I` | toggle references / image captions |
 | `S` / `w` | cycle color style / toggle width limit |
 | `?` | help |
 | `q` | quit |
+
+## Word index
+
+The ZIM's own title list is sorted, so on its own it can only match the beginning of a title. To match any word,
+zimreader builds a small index of title words the first time you open search (or with `--index`) and stores it
+in the user cache directory (`~/.cache/zimreader/<zim-uuid>.words` on Linux). Prefix search works while it builds.
+
+| Archive | Build time | Index size | Peak memory |
+| --- | --- | --- | --- |
+| Czech Wikipedia (10 GB) | 1 s | 11 MB | small |
+| English Wikipedia (127 GB) | 14 s | 188 MB | ~700 MB |
+
+Words are lower-cased and stripped of diacritics. For each word, the articles are ordered by how many redirects point to
+them (a decent popularity signal) and by title length. A query reads the posting list of its rarest word, intersects it
+with the others, and ranks exact word matches above prefix matches. Searches take about 15–25 ms.
 
 ## Building
 
@@ -68,7 +86,7 @@ Or by hand: `CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags '
 ## Layout
 
 ```
-zim/        ZIM format reader: header, dirents, clusters (zstd/xz), path lookup, title index search
+zim/        ZIM format reader: header, dirents, clusters (zstd/xz), path lookup, title search, word index
 render/     HTML → Markdown converter (Wikipedia-specific), TeX → Unicode, glamour rendering and
             link/anchor indexing
 tui/        bubbletea UI: reader, search, contents, find, file picker
@@ -86,6 +104,6 @@ same treatment (U+206C) so the table of contents and footnote jumps know where t
 
 ## Limitations
 
-- Search matches title prefixes only. The ZIM full-text index is a Xapian database, which has no pure-Go reader.
+- Search covers titles only, not article text. The ZIM full-text index is a Xapian database, which has no pure-Go reader.
 - Images aren't displayed; only their captions are shown.
 - External links are shown but can't be opened, since everything is offline.

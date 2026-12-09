@@ -90,3 +90,40 @@ func TestCaseVariants(t *testing.T) {
 		t.Errorf("missing variants %v in %v", want, v)
 	}
 }
+
+func TestTitleWords(t *testing.T) {
+	got := strings.Join(TitleWords("Karel Čapek (1890–1938), Straße & Łódź O'Brien", nil), "|")
+	if want := "karel|capek|1890|1938|strasse|lodz|o|brien"; got != want {
+		t.Errorf("TitleWords = %q, want %q", got, want)
+	}
+	if s, ok := matchScore([]string{"karel", "cap"}, []string{"karel", "capek"}); !ok || s != 3 {
+		t.Errorf("matchScore = %d %v", s, ok)
+	}
+	if _, ok := matchScore([]string{"karel", "x"}, []string{"karel", "capek"}); ok {
+		t.Error("non-matching word accepted")
+	}
+	if !isMetaTitle("Category:Physics") || isMetaTitle("Star Wars: Episode I") {
+		t.Error("isMetaTitle")
+	}
+}
+
+func TestWordIndex(t *testing.T) {
+	a := testArchive(t)
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	if err := a.BuildWordIndex(nil); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := a.LoadWordIndex(); !ok || err != nil {
+		t.Fatalf("LoadWordIndex = %v, %v", ok, err)
+	}
+	res, err := a.Search("torvalds", 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range res {
+		if strings.Contains(e.Title(), "Linus") {
+			return
+		}
+	}
+	t.Errorf("no Linus Torvalds among %d results", len(res))
+}

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/lipgloss"
 	xansi "github.com/charmbracelet/x/ansi"
@@ -43,7 +44,8 @@ func main() {
 		dump     = flag.Bool("dump", false, "render ARTICLE to stdout and exit")
 		markdown = flag.Bool("markdown", false, "with --dump: print converted Markdown instead of rendering")
 		raw      = flag.Bool("raw", false, "with --dump: print the raw stored content (HTML)")
-		search   = flag.String("search", "", "print titles matching a prefix and exit")
+		search   = flag.String("search", "", "print matching titles and exit")
+		index    = flag.Bool("index", false, "build the title word index (enables search by any word) and exit")
 		noRefs   = flag.Bool("no-refs", false, "hide references / footnotes")
 		noImages = flag.Bool("no-images", false, "hide image captions")
 		random   = flag.Bool("random", false, "open a random article")
@@ -106,12 +108,22 @@ func main() {
 		}
 	}
 
+	if _, err := a.LoadWordIndex(); err != nil {
+		fmt.Fprintln(os.Stderr, "zimreader: word index:", err)
+	}
+
 	switch {
+	case *index:
+		buildIndex(a)
+		return
 	case *info:
 		printInfo(a, file)
 		return
 	case *search != "":
-		res, err := a.SearchTitles(*search, 40)
+		if !a.HasWordIndex() {
+			fmt.Fprintln(os.Stderr, "(prefix matches only; run with --index once to search by any word in the title)")
+		}
+		res, err := a.Search(*search, 40)
 		if err != nil {
 			fatal(err)
 		}
@@ -222,6 +234,28 @@ func locate(a *zim.Archive, q string, random bool) (*zim.Entry, error) {
 		return res[0], nil
 	}
 	return nil, fmt.Errorf("article %q not found", q)
+}
+
+func buildIndex(a *zim.Archive) {
+	start := time.Now()
+	tty := term.IsTerminal(int(os.Stderr.Fd()))
+	err := a.BuildWordIndex(func(done, total int) {
+		if tty {
+			fmt.Fprintf(os.Stderr, "\rindexing titles… %3d%%", done*100/max(total, 1))
+		}
+	})
+	if tty {
+		fmt.Fprintln(os.Stderr)
+	}
+	if err != nil {
+		fatal(err)
+	}
+	p, _ := a.WordIndexPath()
+	size := int64(0)
+	if st, err := os.Stat(p); err == nil {
+		size = st.Size()
+	}
+	fmt.Fprintf(os.Stderr, "word index: %s (%.1f MB, %s)\n", p, float64(size)/1e6, time.Since(start).Round(100*time.Millisecond))
 }
 
 func printInfo(a *zim.Archive, file string) {

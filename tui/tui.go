@@ -72,6 +72,10 @@ type model struct {
 	resCursor int
 	searchSeq int
 	searchErr error
+	// word index build (started on first search if missing)
+	indexing bool
+	indexPct int
+	indexCh  chan tea.Msg
 
 	// toc
 	toc       []int // indexes into doc.Anchors
@@ -158,6 +162,43 @@ type searchMsg struct {
 	seq     int
 	results []*zim.Entry
 	err     error
+}
+
+type indexProgressMsg int
+
+type indexDoneMsg struct{ err error }
+
+// startIndex builds the title word index in the background so search can
+// match any word of a title, not just its beginning.
+func (m *model) startIndex() tea.Cmd {
+	if m.indexing || m.a.HasWordIndex() {
+		return nil
+	}
+	m.indexing, m.indexPct = true, 0
+	ch := make(chan tea.Msg, 1)
+	m.indexCh = ch
+	a := m.a
+	go func() {
+		last := -1
+		err := a.BuildWordIndex(func(done, total int) {
+			if pct := done * 100 / max(total, 1); pct != last {
+				last = pct
+				select {
+				case ch <- indexProgressMsg(pct):
+				default:
+				}
+			}
+		})
+		if err == nil {
+			_, err = a.LoadWordIndex()
+		}
+		ch <- indexDoneMsg{err}
+	}()
+	return waitIndex(ch)
+}
+
+func waitIndex(ch chan tea.Msg) tea.Cmd {
+	return func() tea.Msg { return <-ch }
 }
 
 type rerenderMsg struct {
@@ -258,7 +299,7 @@ func (m *model) search(q string) tea.Cmd {
 	limit := max(m.bodyHeight()-3, 10)
 	return func() tea.Msg {
 		time.Sleep(60 * time.Millisecond) // light debounce
-		res, err := a.SearchTitles(q, limit)
+		res, err := a.Search(q, limit)
 		return searchMsg{seq: seq, results: res, err: err}
 	}
 }
@@ -341,6 +382,21 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.matches = m.page.Find(m.findQuery)
 		}
 		m.clamp()
+		return m, nil
+
+	case indexProgressMsg:
+		m.indexPct = int(msg)
+		return m, waitIndex(m.indexCh)
+
+	case indexDoneMsg:
+		m.indexing = false
+		if msg.err != nil {
+			m.setStatus("Word index failed: " + msg.err.Error())
+			return m, nil
+		}
+		if m.mode == modeSearch && strings.TrimSpace(m.input.Value()) != "" {
+			return m, m.search(m.input.Value())
+		}
 		return m, nil
 
 	case searchMsg:
@@ -599,7 +655,7 @@ func (m *model) keyRead(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.results = nil
 		m.resCursor = 0
 		m.input.Focus()
-		return m, textinput.Blink
+		return m, tea.Batch(textinput.Blink, m.startIndex())
 	case "t", "o":
 		m.openTOC()
 	case "]":
@@ -758,7 +814,7 @@ func (m *model) keySearch(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			e = m.results[m.resCursor]
 		} else if q != "" {
 			// maybe results haven't arrived yet: search synchronously
-			if res, err := m.a.SearchTitles(q, 1); err == nil && len(res) > 0 {
+			if res, err := m.a.Search(q, 1); err == nil && len(res) > 0 {
 				e = res[0]
 			} else if x, err := m.a.FindContent(strings.ReplaceAll(q, " ", "_")); err == nil {
 				e = x
@@ -1021,7 +1077,14 @@ func (m *model) searchView() string {
 	w := min(m.width-4, 90)
 	m.input.Width = w - 6
 	var lines []string
-	lines = append(lines, m.styles.key.Render("Search")+m.styles.dim.Render("  (title prefix, case-insensitive first letter)"))
+	hint := "  (any words of the title)"
+	switch {
+	case m.indexing:
+		hint = fmt.Sprintf("  (title prefix only · indexing words %d%%)", m.indexPct)
+	case !m.a.HasWordIndex():
+		hint = "  (title prefix)"
+	}
+	lines = append(lines, m.styles.key.Render("Search")+m.styles.dim.Render(hint))
 	lines = append(lines, m.input.View())
 	lines = append(lines, m.styles.dim.Render(strings.Repeat("─", w-2)))
 	if m.searchErr != nil {

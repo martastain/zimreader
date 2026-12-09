@@ -13,6 +13,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 )
 
 const magicNumber = 72173914
@@ -57,6 +58,8 @@ type Archive struct {
 	titleOnce   sync.Once
 	titleIdx    *titleIndex
 	titleIdxErr error
+
+	wordIdx atomic.Pointer[WordIndex]
 }
 
 // Entry is a directory entry.
