@@ -69,7 +69,7 @@ also let you select with Shift+drag while mouse mode is on).
 | Mode | Terminals | How it works |
 | --- | --- | --- |
 | `kitty` | kitty, Ghostty (detected via `TERM`, `KITTY_WINDOW_ID`, `TERM_PROGRAM`) | Each picture is sent once as a *virtual placement*. The page then contains Unicode placeholder cells (U+10EEEE plus row/column diacritics, colored with the image id), so pictures scroll and get covered by overlays exactly like text. |
-| `sixel` | terminals whose device attributes report sixel, plus WezTerm, foot, Windows Terminal, iTerm2 | Image rows are left blank. After each frame, the visible part of each picture is encoded and drawn from the footer line, with the cursor saved and restored around it. Pictures that are partly scrolled off are cropped. |
+| `sixel` | terminals whose device attributes report sixel; WezTerm, foot, Windows Terminal, iTerm2 and mlterm only when the terminal doesn't answer the query | Image rows are left blank. After each frame, the visible part of each picture is encoded and drawn from the footer line, with the cursor saved and restored around it. Pictures that are partly scrolled off are cropped. |
 | `blocks` | everything else | Two pixels per cell drawn with `▀` in 24-bit color (or 256 colors without `COLORTERM=truecolor`). Low resolution, but it works anywhere. |
 
 Inside tmux, kitty sequences are wrapped in tmux passthrough (needs `set -g allow-passthrough on`). Sixel needs a

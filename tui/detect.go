@@ -69,8 +69,13 @@ func DetectGraphics(want string) (Graphics, error) {
 		term == "xterm-ghostty" || prog == "ghostty" || os.Getenv("GHOSTTY_RESOURCES_DIR") != "":
 		// Both support Unicode placeholders, which scroll like text.
 		g.Mode = ImagesKitty
-	case q.sixel,
-		prog == "WezTerm", os.Getenv("WT_SESSION") != "", strings.HasPrefix(term, "foot"),
+	case q.sixel:
+		g.Mode = ImagesSixel
+	case q.answered:
+		// The terminal (or tmux in front of it) says it has no sixel; trust
+		// that over its name, or pictures would be left as blank gaps.
+		g.Mode = ImagesBlocks
+	case prog == "WezTerm", os.Getenv("WT_SESSION") != "", strings.HasPrefix(term, "foot"),
 		term == "mlterm", prog == "iTerm.app":
 		g.Mode = ImagesSixel
 	default:
@@ -85,6 +90,7 @@ func DetectGraphics(want string) (Graphics, error) {
 type termReply struct {
 	cellW, cellH int
 	sixel        bool
+	answered     bool // the device attributes reply arrived
 }
 
 // parseReplies extracts the cell size (CSI 6;h;w t) and the sixel flag

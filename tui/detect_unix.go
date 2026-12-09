@@ -56,7 +56,7 @@ func queryTerminal() termReply {
 			if r.cellW == 0 {
 				r.cellW, r.cellH = q.cellW, q.cellH
 			}
-			r.sixel = q.sixel
+			r.sixel, r.answered = q.sixel, true
 			break
 		}
 	}
