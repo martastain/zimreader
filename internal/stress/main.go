@@ -37,7 +37,7 @@ func main() {
 			fmt.Println("convert err", e.Path, err)
 			continue
 		}
-		p, err := render.RenderPage(doc, 98, "dark")
+		p, err := render.RenderPage(doc, 98, "dark", nil)
 		if err != nil {
 			fmt.Println("render err", e.Path, err)
 			continue

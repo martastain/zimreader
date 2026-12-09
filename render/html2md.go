@@ -24,9 +24,12 @@ const (
 	// and an anchor as      AnchorMark <index digits> AnchorMark
 	// where digits are base-4 using markDigits. Carrying the index makes the
 	// mapping robust when glamour truncates or wraps table cells.
-	LinkStart   = '\u206a'
-	LinkEnd     = '\u206b'
-	AnchorMark  = '\u206c'
+	LinkStart  = '\u206a'
+	LinkEnd    = '\u206b'
+	AnchorMark = '\u206c'
+	// ImageMark + index + ImageMark on a line of its own reserves space for
+	// Doc.Images[index]; RenderPage replaces that line with blank rows.
+	ImageMark   = '\ufffa'
 	linkStartS  = string(LinkStart)
 	linkEndS    = string(LinkEnd)
 	anchorMarkS = string(AnchorMark)
@@ -53,6 +56,15 @@ type Doc struct {
 	Markdown string
 	Links    []Link
 	Anchors  []Anchor
+	Images   []Image
+}
+
+// Image is a picture shown in the article (figure thumbnails and the lead
+// image of an infobox).
+type Image struct {
+	Src           string // ZIM path (without namespace)
+	Width, Height int    // display size in CSS pixels, from the HTML
+	Alt           string
 }
 
 // Options control conversion.
@@ -67,9 +79,11 @@ type converter struct {
 	base      string // directory of the current article, for resolving links
 	links     []Link
 	anchors   []Anchor
+	images    []Image
 	title     string
 	inLink    int
 	inInfobox int
+	inTable   int
 	listDepth int
 }
 
@@ -114,7 +128,7 @@ func Convert(src []byte, articlePath string, opts Options) (*Doc, error) {
 		md = c.blocks(body)
 	}
 	md = tidy(md)
-	return &Doc{Title: c.title, Markdown: md, Links: c.links, Anchors: c.anchors}, nil
+	return &Doc{Title: c.title, Markdown: md, Links: c.links, Anchors: c.anchors, Images: c.images}, nil
 }
 
 // ---------- DOM helpers ----------
@@ -570,10 +584,36 @@ func (c *converter) figure(n *html.Node) string {
 			text = escapeText(strings.TrimSpace(attr(img, "alt")))
 		}
 	}
-	if text == "" {
-		return ""
+	mark := c.image(find(n, func(x *html.Node) bool { return x.DataAtom == atom.Img }))
+	switch {
+	case text == "":
+		return mark
+	case mark != "":
+		return mark + "\n\n> ▣ *" + text + "*"
 	}
 	return "> ▣ *" + text + "*"
+}
+
+// minImageWidth skips icons, flags and similar decorations.
+const minImageWidth = 80
+
+// image records img (if it is a real picture) and returns its marker line.
+func (c *converter) image(img *html.Node) string {
+	if img == nil || c.opts.HideImages || c.inTable > 0 || c.inInfobox > 0 {
+		return ""
+	}
+	src := attr(img, "src")
+	w, _ := strconv.Atoi(attr(img, "width"))
+	h, _ := strconv.Atoi(attr(img, "height"))
+	if src == "" || strings.HasPrefix(src, "data:") || w < minImageWidth || h < 16 {
+		return ""
+	}
+	p, _ := c.resolve(src)
+	if p == "" {
+		return ""
+	}
+	c.images = append(c.images, Image{Src: p, Width: w, Height: h, Alt: strings.TrimSpace(attr(img, "alt"))})
+	return markOpen(ImageMark, len(c.images)-1)
 }
 
 // ---------- tables ----------
@@ -713,6 +753,8 @@ func (c *converter) table(n *html.Node) string {
 	if hasClass(n, "infobox") || hasClass(n, "infobox_v2") || hasClass(n, "infobox_v3") {
 		return c.infobox(n)
 	}
+	c.inTable++ // images can't be shown inside table cells
+	defer func() { c.inTable-- }()
 	rows := c.rowCells(n)
 	if len(rows) == 0 {
 		return ""
@@ -852,6 +894,23 @@ func (c *converter) wideTable(rows [][]cell) string {
 // span the whole box (images, captions, mottos) go into the value column so
 // the key column stays narrow.
 func (c *converter) infobox(n *html.Node) string {
+	// The first real picture (portrait, flag of a country, …) is shown above
+	// the table, since images can't live inside table cells.
+	lead := c.image(find(n, func(x *html.Node) bool {
+		w, _ := strconv.Atoi(attr(x, "width"))
+		return x.DataAtom == atom.Img && w >= minImageWidth
+	}))
+	t := c.infoboxTable(n)
+	if lead != "" {
+		if t == "" {
+			return lead
+		}
+		return lead + "\n\n" + t
+	}
+	return t
+}
+
+func (c *converter) infoboxTable(n *html.Node) string {
 	c.inInfobox++
 	rows := c.rows(n)
 	c.inInfobox--

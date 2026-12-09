@@ -125,7 +125,7 @@ func TestTex(t *testing.T) {
 func TestRenderPageIndexesLinks(t *testing.T) {
 	doc, _ := Convert(wrapHTML(`<h2 id="A">Alpha</h2><p>See <a href="One">one</a> and <a href="Two">two</a>.</p>
 <h2 id="B">Beta</h2><p>Text</p>`), "X", Options{})
-	p, err := RenderPage(doc, 60, "dark")
+	p, err := RenderPage(doc, 60, "dark", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,5 +160,42 @@ func TestHighlight(t *testing.T) {
 	got := Highlight("\x1b[1mHello World\x1b[0m", "world")
 	if xansi.Strip(got) != "Hello World" || !strings.Contains(got, sgrMatch+"W") {
 		t.Errorf("highlight = %q", got)
+	}
+}
+
+func TestImages(t *testing.T) {
+	doc, _ := Convert(wrapHTML(`<table class="infobox"><tr><td><img src="./_assets_/a/Lead.jpg" width="250" height="150"></td></tr>
+<tr><th>Key</th><td>Value</td></tr></table>
+<p>Text</p>
+<figure><img src="./_assets_/a/Fig.jpg" width="200" height="100"><figcaption>A caption</figcaption></figure>
+<figure><img src="Icon.png" width="20" height="20"><figcaption>Tiny</figcaption></figure>
+<table><tr><td><figure><img src="InTable.jpg" width="200" height="100"></figure></td><td>x</td></tr><tr><td>a</td><td>b</td></tr></table>`), "Some_Article", Options{})
+	if len(doc.Images) != 2 || doc.Images[0].Src != "_assets_/a/Lead.jpg" || doc.Images[1].Src != "_assets_/a/Fig.jpg" {
+		t.Fatalf("images = %+v", doc.Images)
+	}
+	layout := func(img Image, maxCols int) (int, int) { return img.Width / 10, img.Height / 20 }
+	p, err := RenderPage(doc, 60, "dark", layout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Images) != 2 || p.Images[0].Rows != 7 || p.Images[1].Cols != 20 || p.Images[1].Rows != 5 {
+		t.Fatalf("positions = %+v", p.Images)
+	}
+	fig := p.Images[1]
+	if !strings.Contains(p.Plain[fig.Line+fig.Rows+1], "A caption") {
+		t.Errorf("caption should follow the image:\n%s", strings.Join(p.Plain, "\n"))
+	}
+	if p.ImageAt(fig.Line+2) != 1 || p.ImageAt(fig.Line+fig.Rows) == 1 {
+		t.Error("ImageAt")
+	}
+	// without a layout, images take no space and leave no marker behind
+	q, _ := RenderPage(doc, 60, "dark", nil)
+	if len(q.Images) != 0 || len(q.Lines) >= len(p.Lines) {
+		t.Errorf("nil layout: %d images, %d vs %d lines", len(q.Images), len(q.Lines), len(p.Lines))
+	}
+	for _, l := range q.Display(0, len(q.Lines), -1, true) {
+		if strings.ContainsFunc(xansi.Strip(l), isMarker) {
+			t.Fatalf("marker leaked: %q", l)
+		}
 	}
 }

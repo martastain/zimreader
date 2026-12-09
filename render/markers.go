@@ -52,7 +52,7 @@ func decodeMark(s string, i int, delim rune) (n, next int, ok bool) {
 }
 
 func isMarker(r rune) bool {
-	return r == LinkStart || r == LinkEnd || r == AnchorMark || digitValue(r) >= 0
+	return r == LinkStart || r == LinkEnd || r == AnchorMark || r == ImageMark || digitValue(r) >= 0
 }
 
 func stripMarkers(s string) string {

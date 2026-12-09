@@ -11,6 +11,9 @@ the engine behind glow.
 - **Wikipedia-aware rendering**: infoboxes become key/value tables, references become superscripts (¹²) and can be followed,
   math is converted from TeX to Unicode (`x = (-b±√(b²-4ac))/2a`), and figure captions are kept.
   Navboxes, edit links and maintenance banners are dropped. Very wide tables are shown one line per row.
+- **Pictures**: figure thumbnails and the infobox lead image are drawn inline, using the kitty graphics protocol
+  (kitty, Ghostty), sixel (WezTerm, foot, Konsole, xterm, Windows Terminal, iTerm2, mlterm), or colored half
+  blocks everywhere else. They load in the background as you scroll.
 - **Search by any word of the title**: `torvalds` finds *Linus Torvalds*, `capek` finds *Karel Čapek*
   (case- and diacritics-insensitive, word prefixes, all words must match). Popular articles rank first.
 - **Navigation**: select links with Tab or the mouse, back/forward history, search as you type,
@@ -33,7 +36,7 @@ zimreader --info FILE                       # archive metadata
 ```
 
 Flags: `--style auto|plain|dark|light|dracula|tokyo-night|pink|ascii|notty`, `--width N` (max text width, default 100,
-0 = full terminal), `--no-refs`, `--no-images`, `--no-mouse` (gives terminal text selection back; most terminals
+0 = full terminal), `--images auto|kitty|sixel|blocks|none`, `--no-refs`, `--no-images` (no pictures or captions), `--no-mouse` (gives terminal text selection back; most terminals
 also let you select with Shift+drag while mouse mode is on).
 
 ### Keys
@@ -51,10 +54,29 @@ also let you select with Shift+drag while mouse mode is on).
 | `/` or `s` | search titles as you type (by any words once the word index exists) |
 | `f`, then `n` / `N` | find in page, next / previous match |
 | `r` / `m` | random article / main page |
-| `R` / `I` | toggle references / image captions |
+| `i` / `I` | toggle pictures / pictures and captions |
+| `R` | toggle references |
 | `S` / `w` | cycle color style / toggle width limit |
 | `?` | help |
 | `q` | quit |
+
+## Pictures
+
+`--images auto` (the default) picks the best method the terminal supports:
+
+| Mode | Terminals | How it works |
+| --- | --- | --- |
+| `kitty` | kitty, Ghostty (detected via `TERM`, `KITTY_WINDOW_ID`, `TERM_PROGRAM`) | Each picture is sent once as a *virtual placement*. The page then contains Unicode placeholder cells (U+10EEEE plus row/column diacritics, colored with the image id), so pictures scroll and get covered by overlays exactly like text. |
+| `sixel` | terminals whose device attributes report sixel, plus WezTerm, foot, Windows Terminal, iTerm2 | Image rows are left blank. After each frame, the visible part of each picture is encoded and drawn from the footer line, with the cursor saved and restored around it. Pictures that are partly scrolled off are cropped. |
+| `blocks` | everything else | Two pixels per cell drawn with `▀` in 24-bit color (or 256 colors without `COLORTERM=truecolor`). Low resolution, but it works anywhere. |
+
+Inside tmux, kitty sequences are wrapped in tmux passthrough (needs `set -g allow-passthrough on`). Sixel needs a
+tmux built with sixel support (3.4+). The cell size in pixels comes from `TIOCGWINSZ` or a `CSI 16 t` query, which
+sixel needs to line pictures up with the text.
+
+Pictures are about one column per 8 CSS pixels wide (Wikipedia thumbnails are 200–300 px), keep their aspect ratio, and
+are capped at two thirds of the screen height. Transparent images are composited on white, as on Wikipedia, so
+diagrams stay readable on dark backgrounds.
 
 ## Word index
 
@@ -105,5 +127,6 @@ same treatment (U+206C) so the table of contents and footnote jumps know where t
 ## Limitations
 
 - Search covers titles only, not article text. The ZIM full-text index is a Xapian database, which has no pure-Go reader.
-- Images aren't displayed; only their captions are shown.
+- Pictures inside tables and galleries, and SVG files, aren't drawn (their captions are). `--dump` prints text only.
+- The archives only contain thumbnails, so pictures can't be shown larger than on the Wikipedia page.
 - External links are shown but can't be opened, since everything is offline.

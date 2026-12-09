@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"math/bits"
 	"os"
 	"path/filepath"
@@ -421,7 +422,7 @@ func (a *Archive) BuildWordIndex(progress func(done, total int)) error {
 	// Each posting is packed as word<<40 | badness<<32 | entry, so a single
 	// in-place sort orders them by word, then best article first. During the
 	// scan the badness byte holds the title length.
-	posts := make([]uint64, 0, t.len()*3)
+	posts := make([]uint64, 0, min(t.len()*3, math.MaxInt32/8)) // capped for 32-bit builds
 	// Redirects pointing at an article: a decent popularity signal (famous
 	// people collect many alternative spellings and names).
 	redirects := make([]uint8, a.Header.EntryCount)
@@ -462,7 +463,7 @@ func (a *Archive) BuildWordIndex(progress func(done, total int)) error {
 		return err
 	}
 	vocab = nil
-	if len(words) >= 1<<24 || len(posts) > 1<<32-1 {
+	if len(words) >= 1<<24 || uint64(len(posts)) > math.MaxUint32 {
 		return errors.New("zim: too many title words to index")
 	}
 

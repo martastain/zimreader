@@ -25,7 +25,19 @@ type Page struct {
 	LinkPos    []LinkPos // indexed like Doc.Links (Line = -1 when not rendered)
 	Order      []int     // indexes of rendered links in reading order
 	AnchorLine []int     // indexed like Doc.Anchors (-1 when not rendered)
+	Images     []ImagePos
 }
+
+// ImagePos is the block of blank rows reserved for Doc.Images[Index].
+type ImagePos struct {
+	Index      int
+	Line, Rows int // first line and number of lines
+	Col, Cols  int // left column and width in cells
+}
+
+// ImageLayout decides how many cells an image occupies, given the columns
+// available. Returning rows = 0 hides the image.
+type ImageLayout func(img Image, maxCols int) (cols, rows int)
 
 // StyleNames lists the built-in glamour styles.
 var StyleNames = []string{"dark", "light", "dracula", "tokyo-night", "pink", "ascii", "notty"}
@@ -55,8 +67,9 @@ func StyleConfig(name string) ansi.StyleConfig {
 	return cfg
 }
 
-// RenderPage renders a document at the given width.
-func RenderPage(doc *Doc, width int, style string) (*Page, error) {
+// RenderPage renders a document at the given width. layout (may be nil)
+// sizes the images; without it images take no space.
+func RenderPage(doc *Doc, width int, style string, layout ImageLayout) (*Page, error) {
 	r, err := glamour.NewTermRenderer(
 		glamour.WithStyles(StyleConfig(style)),
 		glamour.WithWordWrap(width),
@@ -71,9 +84,54 @@ func RenderPage(doc *Doc, width int, style string) (*Page, error) {
 		return nil, err
 	}
 	out = strings.Trim(out, "\n")
-	p := &Page{Doc: doc, Lines: strings.Split(out, "\n")}
+	p := &Page{Doc: doc}
+	p.layoutImages(strings.Split(out, "\n"), width, layout)
 	p.index()
 	return p, nil
+}
+
+// layoutImages replaces image marker lines by blank rows sized by layout.
+func (p *Page) layoutImages(lines []string, width int, layout ImageLayout) {
+	p.Lines = make([]string, 0, len(lines))
+	skipBlank := false
+	for _, line := range lines {
+		plain := xansi.Strip(line)
+		i := strings.IndexRune(plain, ImageMark)
+		if i < 0 {
+			if skipBlank && strings.TrimSpace(plain) == "" {
+				skipBlank = false
+				continue
+			}
+			skipBlank = false
+			p.Lines = append(p.Lines, line)
+			continue
+		}
+		n, _, ok := decodeMark(plain, i+len(string(ImageMark)), ImageMark)
+		cols, rows := 0, 0
+		col := xansi.StringWidth(stripMarkers(plain[:i]))
+		if ok && n < len(p.Doc.Images) && layout != nil {
+			cols, rows = layout(p.Doc.Images[n], width-col)
+		}
+		if rows <= 0 || cols <= 0 {
+			// no image: drop the line and the paragraph gap after it
+			skipBlank = true
+			continue
+		}
+		p.Images = append(p.Images, ImagePos{Index: n, Line: len(p.Lines), Rows: rows, Col: col, Cols: cols})
+		for range rows {
+			p.Lines = append(p.Lines, "")
+		}
+	}
+}
+
+// ImageAt returns the index into Images of the image covering line, or -1.
+func (p *Page) ImageAt(line int) int {
+	for i, im := range p.Images {
+		if line >= im.Line && line < im.Line+im.Rows {
+			return i
+		}
+	}
+	return -1
 }
 
 // index records the line/column of every link and anchor marker.

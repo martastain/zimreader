@@ -51,6 +51,7 @@ func main() {
 		random   = flag.Bool("random", false, "open a random article")
 		info     = flag.Bool("info", false, "print archive metadata and exit")
 		noMouse  = flag.Bool("no-mouse", false, "disable mouse support (keeps terminal text selection)")
+		images   = flag.String("images", "auto", "how to draw pictures: auto, kitty, sixel, blocks, none")
 		showVer  = flag.Bool("version", false, "print version")
 	)
 	flag.Usage = usage
@@ -176,7 +177,7 @@ func main() {
 		if plain {
 			st = "dark"
 		}
-		page, err := render.RenderPage(doc, w-2, st)
+		page, err := render.RenderPage(doc, w-2, st, nil)
 		if err != nil {
 			fatal(err)
 		}
@@ -195,6 +196,13 @@ func main() {
 			fatal(err)
 		}
 	}
+	gfx, err := tui.DetectGraphics(*images)
+	if err != nil {
+		fatal(err)
+	}
+	if *noImages {
+		gfx.Mode = tui.ImagesNone
+	}
 	if err := tui.Run(tui.Config{
 		Archive:  a,
 		File:     file,
@@ -203,6 +211,7 @@ func main() {
 		MaxWidth: *width,
 		Options:  opts,
 		Mouse:    !*noMouse,
+		Graphics: gfx,
 	}); err != nil {
 		fatal(err)
 	}

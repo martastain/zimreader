@@ -25,6 +25,7 @@ type Config struct {
 	MaxWidth int
 	Options  render.Options
 	Mouse    bool
+	Graphics Graphics
 }
 
 type mode int
@@ -65,6 +66,12 @@ type model struct {
 	mode        mode
 	status      string
 	statusUntil time.Time
+
+	// pictures
+	gfx      Graphics
+	imagesOn bool
+	imgs     *imageStore
+	sixel    string // sixel drawing for the current frame
 
 	// article search
 	input     textinput.Model
@@ -122,6 +129,7 @@ func Run(cfg Config) error {
 		opts = append(opts, tea.WithMouseCellMotion())
 	}
 	_, err := tea.NewProgram(m, opts...).Run()
+	m.cleanupImages()
 	return err
 }
 
@@ -143,6 +151,7 @@ func newModel(cfg Config) *model {
 	return &model{
 		cfg: cfg, a: cfg.Archive, zimTitle: title,
 		input: ti, findInput: fi, selected: -1, styles: newStyles(),
+		gfx: cfg.Graphics, imagesOn: cfg.Graphics.Mode != ImagesNone, imgs: newImageStore(),
 	}
 }
 
@@ -242,6 +251,7 @@ func (m *model) load(e *zim.Entry, fragment string, restore *histItem) tea.Cmd {
 	width := m.textWidth() - 2
 	style := m.cfg.Style
 	opts := m.cfg.Options
+	layout := m.imageLayout()
 	a := m.a
 	return func() tea.Msg {
 		r, err := e.Resolve()
@@ -262,7 +272,7 @@ func (m *model) load(e *zim.Entry, fragment string, restore *histItem) tea.Cmd {
 		if err != nil {
 			return loadedMsg{seq: seq, err: err}
 		}
-		page, err := render.RenderPage(doc, width, style)
+		page, err := render.RenderPage(doc, width, style, layout)
 		return loadedMsg{seq: seq, entry: r, doc: doc, page: page, err: err, fragment: fragment, restore: restore}
 	}
 }
@@ -273,13 +283,13 @@ func (m *model) rerender() tea.Cmd {
 	}
 	m.loadSeq++
 	seq := m.loadSeq
-	doc, width, style := m.doc, m.textWidth()-2, m.cfg.Style
+	doc, width, style, layout := m.doc, m.textWidth()-2, m.cfg.Style, m.imageLayout()
 	frac := 0.0
 	if m.page != nil && len(m.page.Lines) > 0 {
 		frac = float64(m.offset) / float64(len(m.page.Lines))
 	}
 	return func() tea.Msg {
-		p, err := render.RenderPage(doc, width, style)
+		p, err := render.RenderPage(doc, width, style, layout)
 		return rerenderMsg{seq: seq, page: p, err: err, keepFraction: frac}
 	}
 }
@@ -329,7 +339,18 @@ func (m *model) Init() tea.Cmd {
 }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	mm, cmd := m.update(msg)
+	if ic := m.imageCmds(); ic != nil {
+		cmd = tea.Batch(cmd, ic)
+	}
+	return mm, cmd
+}
+
+func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case imgLoadedMsg:
+		m.imageLoaded(msg)
+		return m, nil
 	case tea.WindowSizeMsg:
 		first := m.width == 0
 		oldTW := m.textWidth()
@@ -690,6 +711,14 @@ func (m *model) keyRead(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.setStatus("References shown")
 		}
 		return m, m.reconvert()
+	case "i":
+		if m.gfx.Mode == ImagesNone {
+			m.setStatus("Images are off (start with --images blocks|kitty|sixel)")
+			return m, nil
+		}
+		m.imagesOn = !m.imagesOn
+		m.setStatus(map[bool]string{true: "Images on (" + m.gfx.Mode.String() + ")", false: "Images off"}[m.imagesOn])
+		return m, m.rerender()
 	case "I":
 		m.cfg.Options.HideImages = !m.cfg.Options.HideImages
 		return m, m.reconvert()
@@ -954,6 +983,7 @@ func (m *model) View() string {
 	var b strings.Builder
 	b.WriteString(m.headerView())
 	b.WriteString("\n")
+	m.sixel = ""
 	switch m.mode {
 	case modeSearch:
 		b.WriteString(m.searchView())
@@ -965,6 +995,9 @@ func (m *model) View() string {
 		b.WriteString(m.bodyView())
 	}
 	b.WriteString("\n")
+	// Sixel pictures are drawn last (from the start of the footer line, with
+	// the cursor saved and restored) so repainted body lines can't erase them.
+	b.WriteString(m.sixel)
 	b.WriteString(m.footerView())
 	return b.String()
 }
@@ -1023,6 +1056,9 @@ func (m *model) bodyView() string {
 	}
 	for len(lines) < h {
 		lines = append(lines, "")
+	}
+	if m.page != nil && m.imagesOn {
+		m.sixel = m.imageRows(lines, strings.Repeat(" ", m.leftPad()))
 	}
 	return strings.Join(lines, "\n")
 }
@@ -1171,7 +1207,8 @@ func (m *model) helpView() string {
 		{"r", "random article"},
 		{"m", "main page"},
 		{"R", "toggle references"},
-		{"I", "toggle image captions"},
+		{"i", "toggle pictures"},
+		{"I", "toggle image captions (and pictures)"},
 		{"S", "cycle color style"},
 		{"w", "toggle width limit"},
 		{"esc", "clear selection / search highlight"},
